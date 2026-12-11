@@ -113,11 +113,19 @@ class dFerritePipeline:
     def _create_masked_image(self, image, mask):
         """apply delta-ferrite mask over greyscale image"""
         mask = mask.astype(bool)
+        self._d_ferrite_percentage(mask)
         base = cv.cvtColor(image, cv.COLOR_GRAY2BGR)
         rgb = base.copy()
         rgb[mask] = (0, 0, 255)
         blend = cv.addWeighted(rgb, 0.4, base, 0.6, 0)
-        cv.imwrite(f'outputs/overlay_{self.img_name}.png', blend)
+        cv.imwrite(f'outputs/overlay_API.png', blend)
+        return
+
+    def _d_ferrite_percentage(self, mask):
+        """compute delta ferrite percentage and export properties txt"""
+        d_ferr_perc = np.count_nonzero(mask)/(mask.size)
+        with open("img_properties.txt", "w", encoding="utf-8") as f:
+            f.write(f"Delta Ferrite Percentage,{d_ferr_perc}")
         return
 
     def pipeline_test(self, img_path):
@@ -136,3 +144,11 @@ class dFerritePipeline:
         self._save_pmap(f'outputs/im_pm_df_{self.img_name}.png', pm_df)
         self._save_pmap(f'outputs/im_pm_b_{self.img_name}.png', pm_b)
         self._save_pmap(f'outputs/im_pm_m_{self.img_name}.png', pm_m)
+
+    def api_test(self, img_arr):
+        """api test for /webpage2"""
+        img_postprepr = self._pre_processing(img_arr)
+        pm_df, pm_b, pm_m = self._classification(img_postprepr)
+        print("Classification Finished")
+        self._post_processing(pm_df, pm_b, pm_m, img_arr) # outputs/overlay_API.png
+        self._save_pmap(f'outputs/im_pm_df_API.png', pm_df)
