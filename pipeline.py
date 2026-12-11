@@ -18,7 +18,7 @@ import os
 class dFerritePipeline:
     def __init__(self, classifier_path):
         """initialise dFerritePipeline object"""
-        sj.config.set_java_constraints(fetch=True, vendor='zulu', version='21')
+        #sj.config.set_java_constraints(fetch=True, vendor='zulu', version='21')
         self.ij = imagej.init("sc.fiji:fiji", mode="headless") # activate the headless fiji jvm
         SegmentationTool = sj.jimport("sc.fiji.labkit.ui.segmentation.SegmentationTool") # import the segmenter from labkit using scyjava
         self.segmenter = SegmentationTool() # set the java object to be instantiated within fiji

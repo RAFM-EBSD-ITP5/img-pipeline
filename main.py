@@ -31,8 +31,8 @@ app.add_middleware(
 
 @app.post("/img_inbox")
 #should be either .tif/.png
-async def recv_img(imageofdf: UploadFile = File(...)):
-    data = await imageofdf.read()
+def recv_img(imageofdf: UploadFile = File(...)):
+    data = imageofdf.file.read()
     image = cv.imdecode(np.frombuffer(data, np.uint8), cv.IMREAD_GRAYSCALE) #decode image from tiff/png to 8bit binary arr
     if image is None:
         raise HTTPException(400, "Could not decode image (expected .tif or .png)") # send http error if image cannot be decoded
@@ -49,7 +49,7 @@ async def recv_img(imageofdf: UploadFile = File(...)):
         "Processed_Image": inp_img_base64, # base 64, decode as a png
         "d-Ferrite_Mask": im_pm_df # base 64, decode as a png
     }
-    return JSONResponse(content=resp_json)#send json response containing 2 images and properties to web source
+    return JSONResponse(content=resp_json) # send json response containing 2 images and properties to web source
 
 def _file_to_b64(filename):
     """reads a file in binary and converts into base64"""
