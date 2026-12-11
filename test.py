@@ -19,6 +19,7 @@ files = [
 #image_path = input("Give Image Path: ")
 
 pipeline = dFerritePipeline("draft.classifier")
+
 for x in files:
     print(x)
     pipeline.pipeline_test(os.path.join(foldername, x))

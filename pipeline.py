@@ -95,7 +95,7 @@ class dFerritePipeline:
         """apply binary processes on pmap_dferrite to fully identify grains"""
         """produce binary masks for each, original png + mask overlay"""
         pm_df_gau = cv.GaussianBlur(pmap_dferrite, (0,0), 0.5)
-        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.8)
+        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.4, high=0.8)
         pm_df_closed = self._bin_close(pm_df_conservative)
         pm_df_closed = pm_df_closed.astype(bool)
         mask_filled = remove_small_holes(pm_df_closed, max_size=500)
