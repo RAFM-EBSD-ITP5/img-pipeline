@@ -74,11 +74,13 @@ class dFerritePipeline:
         pmap_martensite = probability_arr[..., 2]
         return pmap_dferrite, pmap_bakelite, pmap_martensite
     
-    def _statistics_calcs(self, binm_dferrite):
+    def _statistics_calcs(self, mask):
         """calculates the % of delta-ferrite in the overall image"""
-        """concatenates other image characteristics into text file"""
-        sample_chars = ".txt"
-        return sample_chars
+        """concatenates image characteristics into text file"""
+        df_perc = np.mean(mask)*100
+        with open(f'prod_output/img_properties.txt', 'w') as f:
+            f.write(f'Delta Ferrite Percentage,{df_perc}')
+        return 
 
     def _bin_close(self, mask):
         kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, (7, 7))
@@ -101,7 +103,6 @@ class dFerritePipeline:
         mask_filled = remove_small_holes(pm_df_closed, max_size=500)
         pm_df_opened = self._bin_open(mask_filled)
         self._create_masked_image(image, pm_df_opened)
-        #sample_chars = self._statistics_calcs()
         return
 
     def _save_pmap(self, filename, pmap):
@@ -113,11 +114,15 @@ class dFerritePipeline:
     def _create_masked_image(self, image, mask):
         """apply delta-ferrite mask over greyscale image"""
         mask = mask.astype(bool)
+        """produce output properties file"""
+        self._statistics_calcs(mask)
+        """produce output image"""
         base = cv.cvtColor(image, cv.COLOR_GRAY2BGR)
         rgb = base.copy()
         rgb[mask] = (0, 0, 255)
         blend = cv.addWeighted(rgb, 0.4, base, 0.6, 0)
-        cv.imwrite(f'outputs/overlay_{self.img_name}.png', blend)
+        # cv.imwrite(f'outputs/overlay_{self.img_name}.png', blend) testing output
+        cv.imwrite(f'prod_output/output_masked.png', blend) # production output
         return
 
     def pipeline_test(self, img_path):
@@ -136,3 +141,21 @@ class dFerritePipeline:
         self._save_pmap(f'outputs/im_pm_df_{self.img_name}.png', pm_df)
         self._save_pmap(f'outputs/im_pm_b_{self.img_name}.png', pm_b)
         self._save_pmap(f'outputs/im_pm_m_{self.img_name}.png', pm_m)
+        return
+
+    def pipeline_production(self, inp_img_arr):
+        """
+        production output: exports df probablility map, overlayed mask and img properties csv
+        takes numpy array of initial image as function input.
+        """
+        img_postprepr=self._pre_processing(inp_img_arr)
+        pm_df, pm_b, pm_m = self._classification(img_postprepr)
+        self._post_processing(pm_df, pm_b, pm_m, inp_img_arr)
+        self._save_pmap(f'prod_output/im_pm_df.png', pm_df)
+        return
+
+    def pipeline_production_pretest(self, img_path):
+        """testing pipeline_production's output for implementation in test.py script"""
+        inp_img_arr = self._image_path_to_np_arr(img_path)
+        self.pipeline_production(inp_img_arr)
+        return
