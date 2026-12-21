@@ -5,6 +5,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+RUN ls -l  draft.classifier && head -c 100 draft.classifier
+
 # run the dFerritePipeline class to always have java instance downloaded
 COPY pipeline.py main.py draft.classifier ./
 RUN python -c "from pipeline import dFerritePipeline; dFerritePipeline('draft.classifier')" 
