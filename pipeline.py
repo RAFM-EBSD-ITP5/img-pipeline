@@ -7,8 +7,6 @@ from skimage.restoration import rolling_ball
 #Imagej / Labkit integration
 import imagej
 import scyjava as sj
-#matplotlib
-from matplotlib import pyplot as plt
 #scipy
 from skimage.morphology import remove_small_holes
 from skimage.filters import apply_hysteresis_threshold
