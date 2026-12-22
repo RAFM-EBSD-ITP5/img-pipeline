@@ -92,28 +92,37 @@ class dFerritePipeline:
         opened_mask = cv.morphologyEx(mask.astype(np.uint8), cv.MORPH_OPEN, kernel)
         return opened_mask
 
+    def _bakelite_postprocess(self, pmap_dferrite, pmap_bakelite, image):
+        """combines delta ferrite and bakelite probability maps, while excluding the darkest regions, so"""
+        pm_combined = np.clip(pmap_dferrite + pmap_bakelite, 0, 1) # combines d-ferrite and bakelite maps (so dark d-ferrite isn't excluded)
+        not_b = image > 30 # generates a boolean mask for very dark regions
+        pm_combined = pm_combined * not_b # removes very dark regions from overall mask
+        return pm_combined
+
     def _post_processing(self, pmap_dferrite, pmap_bakelite, pmap_martensite, image):
         """process probability maps to conservatively identify delta ferrite"""
         """apply binary processes on pmap_dferrite to fully identify grains"""
         """produce binary masks for each, original png + mask overlay"""
-        pm_df_gau = cv.GaussianBlur(pmap_dferrite, (0,0), 0.5)
-        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.4, high=0.8)
+        pm_df = self._bakelite_postprocess(pmap_dferrite, pmap_bakelite, image)
+        pm_df_gau = cv.GaussianBlur(pm_df, (0,0), 0.5)
+        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
         pm_df_closed = self._bin_close(pm_df_conservative)
         pm_df_closed = pm_df_closed.astype(bool)
-        mask_filled = remove_small_holes(pm_df_closed, max_size=500)
+        mask_filled = remove_small_holes(pm_df_closed, max_size=1000)
         pm_df_opened = self._bin_open(mask_filled)
         self._create_masked_image(image, pm_df_opened)
         return
 
-    def _post_processing_b64(self, pmap_dferrite, image):
+    def _post_processing_b64(self, pmap_dferrite, pmap_bakelite, pmap_martensite, image):
         """process probability maps to conservatively identify delta ferrite"""
         """apply binary processes on pmap_dferrite to fully identify grains"""
         """produce binary masks for each, original png + mask overlay"""
+        pm_df = self._bakelite_postprocess(pmap_dferrite, pmap_bakelite, image)
         pm_df_gau = cv.GaussianBlur(pmap_dferrite, (0,0), 0.5)
-        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.4, high=0.8)
+        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
         pm_df_closed = self._bin_close(pm_df_conservative)
         pm_df_closed = pm_df_closed.astype(bool)
-        mask_filled = remove_small_holes(pm_df_closed, max_size=500)
+        mask_filled = remove_small_holes(pm_df_closed, max_size=1500)
         pm_df_opened = self._bin_open(mask_filled)
         img_properties_b64, output_masked_b64 = self._create_masked_image_b64(image, pm_df_opened)       
         return img_properties_b64, output_masked_b64 

@@ -66,11 +66,13 @@ applies a [random forest classifier](https://imagej.net/plugins/labkit/pixel-cla
 
 `_bin_open`: conventional binary opening method.
 
+`_bakelite_postprocess` combines the delta ferrite and bakelite probability maps, while excluding the darkest regions, ensuring that darker delta ferrite regions are correctly identified.
+
 `_create_masked_image` overlays the delta ferrite mask atop the input image, then calls `_statistics_calcs`.
 
 `_create_masked_image_b64` is as above, but instead exports the overlayed mask and `img_properties.txt` in base64.
 
-`_post_processing` applies multiple image analysis techniques on the delta ferrite probability map, including a gaussian blur, hysteresis thresholding, `_bin_close`, filling, `_bin_open`, and then `_create_masked_image`.
+`_post_processing` applies multiple image analysis techniques on the delta ferrite probability map, including initially `_bakelite_postprocess`, a gaussian blur, hysteresis thresholding, `_bin_close`, filling, `_bin_open`, and then `_create_masked_image`.
 
 `_post_processing_b64` is as above, but instead uses `_create_masked_image_b64` in the final step to export `img_properties.txt` and `overlay.png` encoded in base64.
 

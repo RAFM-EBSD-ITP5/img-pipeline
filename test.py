@@ -28,4 +28,5 @@ for x in files:
 """
 # new test pre deploy
 pipeline = dFerritePipeline("draft.classifier")
-pipeline.pipeline_production_pretest('sample_16_weld.tif')
+#pipeline.pipeline_production_pretest('sample_16_weld.tif')
+pipeline.pipeline_test("Sample 15 HAZ image 4 bottom right x250.tif")
