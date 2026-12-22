@@ -108,7 +108,7 @@ class dFerritePipeline:
         pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
         pm_df_closed = self._bin_close(pm_df_conservative)
         pm_df_closed = pm_df_closed.astype(bool)
-        mask_filled = remove_small_holes(pm_df_closed, max_size=1000)
+        mask_filled = remove_small_holes(pm_df_closed, max_size=1500)
         pm_df_opened = self._bin_open(mask_filled)
         self._create_masked_image(image, pm_df_opened)
         return
@@ -118,7 +118,7 @@ class dFerritePipeline:
         """apply binary processes on pmap_dferrite to fully identify grains"""
         """produce binary masks for each, original png + mask overlay"""
         pm_df = self._bakelite_postprocess(pmap_dferrite, pmap_bakelite, image)
-        pm_df_gau = cv.GaussianBlur(pmap_dferrite, (0,0), 0.5)
+        pm_df_gau = cv.GaussianBlur(pm_df, (0,0), 0.5)
         pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
         pm_df_closed = self._bin_close(pm_df_conservative)
         pm_df_closed = pm_df_closed.astype(bool)
@@ -191,7 +191,7 @@ class dFerritePipeline:
         """
         img_postprepr=self._pre_processing(inp_img_arr)
         pm_df, pm_b, pm_m = self._classification(img_postprepr)
-        img_properties_b64, output_masked_b64 = self._post_processing_b64(pm_df, inp_img_arr)
+        img_properties_b64, output_masked_b64 = self._post_processing_b64(pm_df, pm_b, pm_m, inp_img_arr)
         pm_df_b64 = self._save_pmap_b64(pm_df)
         return img_properties_b64, output_masked_b64, pm_df_b64
 
@@ -199,4 +199,65 @@ class dFerritePipeline:
         """testing pipeline_production's output for implementation in test.py script (prior to b64 implementation)"""
         inp_img_arr = self._image_path_to_np_arr(img_path)
         self.pipeline_production(inp_img_arr)
+        return
+
+    # debugging / image generation for report section:
+
+    def _export_stage(self, image, stage_name, output_dir):
+        """saves an image at a certain stage as a png"""
+        arr = np.asarray(image)
+        """normalising to 8 bit binary, depending on input datatype"""
+        if arr.dtype == bool:
+            img_8b = arr.astype(np.uint8) * 255 # if a boolean multiply by 255 to become 8-bit
+        elif np.issubdtype(arr.dtype, np.floating): # checks if the image is a float
+            if arr.max() <= 1: #checks if the image is a probability map
+                scale = 255
+            else:
+                scale = 1
+            img_8b = np.clip(arr * scale, 0, 255).astype(np.uint8) # clips to 8-bit range and converts to binary
+        else:
+            img_8b = np.clip(arr, 0, 255).astype(np.uint8) # clips to 8-bit range and converts to binary
+        out_path = os.path.join(output_dir, f"{self.img_name}_{stage_name}.png")
+        cv.imwrite(out_path, img_8b)
+        return img_8b
+
+    def pipeline_breakdown(self, img_path):
+        """Runs the pipeline and saves an image at every stage for report figures."""
+        output_dir = "outputs/stages"
+        img_base = os.path.basename(img_path)
+        self.img_name = os.path.splitext(img_base)[0]
+        """image input"""
+        image = self._image_path_to_np_arr(img_path)
+        self._export_stage(image, "00_raw", output_dir)
+        """preprocessing"""
+        img_postGauss = cv.GaussianBlur(image, (0, 0), 0.5)
+        self._export_stage(img_postGauss, "01_gauss_blur", output_dir)
+        img_postRBBS = self._subtract_background(img_postGauss)
+        self._export_stage(img_postRBBS, "02_rolling_ball", output_dir)
+        img_postCLAHE = self._apply_CLAHE(img_postRBBS)
+        self._export_stage(img_postCLAHE, "03_clahe", output_dir)
+        """probability maps"""
+        pm_df, pm_b, pm_m = self._classification(img_postCLAHE)
+        self._export_stage(pm_df, "04_pmap_dferrite", output_dir)
+        self._export_stage(pm_b, "05_pmap_bakelite", output_dir)
+        self._export_stage(pm_m, "06_pmap_martensite", output_dir)
+        "postprocessing"
+        pm_combined = self._bakelite_postprocess(pm_df, pm_b, image)
+        self._export_stage(pm_combined, "07_combined_no_pores", output_dir)
+        pm_df_gau = cv.GaussianBlur(pm_combined.astype(np.float32), (0, 0), 0.5)
+        self._export_stage(pm_df_gau, "08_pmap_gauss", output_dir)
+        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
+        self._export_stage(pm_df_conservative, "09_hysteresis", output_dir)
+        pm_df_closed = self._bin_close(pm_df_conservative).astype(bool)
+        self._export_stage(pm_df_closed, "10_bin_close", output_dir)
+        mask_filled = remove_small_holes(pm_df_closed, max_size=1500)
+        self._export_stage(mask_filled, "11_fill_holes", output_dir)
+        pm_df_opened = self._bin_open(mask_filled)
+        self._export_stage(pm_df_opened, "12_bin_open", output_dir)
+        """final export"""
+        base = cv.cvtColor(image, cv.COLOR_GRAY2BGR)
+        rgb = base.copy()
+        rgb[pm_df_opened.astype(bool)] = (0, 0, 255)
+        blend = cv.addWeighted(rgb, 0.4, base, 0.6, 0)
+        self._export_stage(blend, "13_final_overlay", output_dir)
         return
