@@ -60,25 +60,28 @@ applies a gaussian blur, `_subtract_background`, then `_apply_CLAHE`.
 `_classification`
 applies a [random forest classifier](https://imagej.net/plugins/labkit/pixel-classification-algorithm) via an headless Java instance, generating probability maps for each phase (Bakelite, Martensite and Delta-Ferrite). This classifier has been pre-trained using [Fiji/Imagej](https://imagej.net/software/fiji/).
 
-`_statistics_calcs`
-calculates the percentage of delta ferrite in the image and generates a text file containing this.
+`_statistics_calcs` calculates the percentage of delta ferrite in the image and generates a text file containing this.
 
 `_bin_close`: conventional binary closing method.
 
 `_bin_open`: conventional binary opening method.
 
-`_create_masked_image`
-overlays the delta ferrite mask atop the input image, then calls `_statistics_calcs`.
+`_create_masked_image` overlays the delta ferrite mask atop the input image, then calls `_statistics_calcs`.
 
-`_post_processing`
-applies multiple image analysis techniques on the delta ferrite probability map, including a gaussian blur, hysteresis thresholding, `_bin_close`, filling, `_bin_open`, and then `_create_masked_image`.
+`_create_masked_image_b64` is as above, but instead exports the overlayed mask and `img_properties.txt` in base64.
 
-`_save_pmap`
-  converts an input probability map into a displayable png.
+`_post_processing` applies multiple image analysis techniques on the delta ferrite probability map, including a gaussian blur, hysteresis thresholding, `_bin_close`, filling, `_bin_open`, and then `_create_masked_image`.
+
+`_post_processing_b64` is as above, but instead uses `_create_masked_image_b64` in the final step to export `img_properties.txt` and `overlay.png` encoded in base64.
+
+`_save_pmap` converts an input probability map into a displayable png.
+
+`_save_pmap_b64` converts an input probability map into a png encoded in base64.
+
 ## External Methods
 `pipeline_test` applies all image processing steps sequentially, and saves output images locally.
 
-`pipeline_production` applies all image processing steps, but is configured to provide an output intended for the fastAPI JSON response.
+`pipeline_production` applies all image processing steps, but is configured to provide an output intended for the fastAPI JSON response, encoded in base64.
 
 `pipeline_production_pretest` adds additional setup to allow for the testing of `pipeline_production` locally.
 

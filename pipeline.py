@@ -11,6 +11,8 @@ import scyjava as sj
 from skimage.morphology import remove_small_holes
 from skimage.filters import apply_hysteresis_threshold
 
+import base64
+
 import os
 
 class dFerritePipeline:
@@ -86,9 +88,9 @@ class dFerritePipeline:
         return closed_mask
 
     def _bin_open(self, mask):
-            kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, (5, 5))
-            opened_mask = cv.morphologyEx(mask.astype(np.uint8), cv.MORPH_OPEN, kernel)
-            return opened_mask
+        kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, (5, 5))
+        opened_mask = cv.morphologyEx(mask.astype(np.uint8), cv.MORPH_OPEN, kernel)
+        return opened_mask
 
     def _post_processing(self, pmap_dferrite, pmap_bakelite, pmap_martensite, image):
         """process probability maps to conservatively identify delta ferrite"""
@@ -103,11 +105,30 @@ class dFerritePipeline:
         self._create_masked_image(image, pm_df_opened)
         return
 
+    def _post_processing_b64(self, pmap_dferrite, image):
+        """process probability maps to conservatively identify delta ferrite"""
+        """apply binary processes on pmap_dferrite to fully identify grains"""
+        """produce binary masks for each, original png + mask overlay"""
+        pm_df_gau = cv.GaussianBlur(pmap_dferrite, (0,0), 0.5)
+        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.4, high=0.8)
+        pm_df_closed = self._bin_close(pm_df_conservative)
+        pm_df_closed = pm_df_closed.astype(bool)
+        mask_filled = remove_small_holes(pm_df_closed, max_size=500)
+        pm_df_opened = self._bin_open(mask_filled)
+        img_properties_b64, output_masked_b64 = self._create_masked_image_b64(image, pm_df_opened)       
+        return img_properties_b64, output_masked_b64 
+
     def _save_pmap(self, filename, pmap):
         """convert probability map into an 8 bit png"""
         img_8b = np.clip(pmap * 255, 0, 255).astype(np.uint8)
         cv.imwrite(filename, img_8b)
         return
+
+    def _save_pmap_b64(self, pmap):
+        """convert pmap into 8 bit png encoded in b64"""
+        img_8b = np.clip(pmap * 255, 0, 255).astype(np.uint8)
+        ok, buffer = cv.imencode(".png", img_8b)
+        return base64.b64encode(buffer).decode("utf-8")
 
     def _create_masked_image(self, image, mask):
         """apply delta-ferrite mask over greyscale image"""
@@ -122,6 +143,19 @@ class dFerritePipeline:
         # cv.imwrite(f'outputs/overlay_{self.img_name}.png', blend) testing output
         cv.imwrite(f'prod_output/output_masked.png', blend) # production output
         return
+
+    def _create_masked_image_b64(self, image, mask):
+        """apply delta-ferrite mask over greyscale image, export as b64"""
+        mask = mask.astype(bool)
+        df_perc = np.mean(mask)*100
+        img_properties_b64 = base64.b64encode((f'Delta Ferrite Percentage,{df_perc}').encode("utf-8")).decode("utf-8")
+        base = cv.cvtColor(image, cv.COLOR_GRAY2BGR)
+        rgb = base.copy()
+        rgb[mask] = (0, 0, 255)
+        blend = cv.addWeighted(rgb, 0.4, base, 0.6, 0)
+        ok, blend_enc = cv.imencode(".png", blend)
+        output_masked_b64 = base64.b64encode(blend_enc).decode("utf-8")
+        return img_properties_b64, output_masked_b64
 
     def pipeline_test(self, img_path):
         """testing pipeline up to _classification step"""
@@ -143,17 +177,17 @@ class dFerritePipeline:
 
     def pipeline_production(self, inp_img_arr):
         """
-        production output: exports df probablility map, overlayed mask and img properties csv
+        production output: exports df probablility map, overlayed mask and img properties csv (as b64)
         takes numpy array of initial image as function input.
         """
         img_postprepr=self._pre_processing(inp_img_arr)
         pm_df, pm_b, pm_m = self._classification(img_postprepr)
-        self._post_processing(pm_df, pm_b, pm_m, inp_img_arr)
-        self._save_pmap(f'prod_output/im_pm_df.png', pm_df)
-        return
+        img_properties_b64, output_masked_b64 = self._post_processing_b64(pm_df, pm_b, pm_m, inp_img_arr)
+        pm_df_b64 = self._save_pmap_b64(pm_df)
+        return img_properties_b64, output_masked_b64, pm_df_b64
 
     def pipeline_production_pretest(self, img_path):
-        """testing pipeline_production's output for implementation in test.py script"""
+        """testing pipeline_production's output for implementation in test.py script (prior to b64 implementation)"""
         inp_img_arr = self._image_path_to_np_arr(img_path)
         self.pipeline_production(inp_img_arr)
         return

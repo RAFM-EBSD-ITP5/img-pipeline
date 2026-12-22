@@ -36,16 +36,13 @@ async def recv_img(imageofdf: UploadFile = File(...)):
     image = cv.imdecode(np.frombuffer(data, np.uint8), cv.IMREAD_GRAYSCALE)
     if image is None:
         raise HTTPException(400, "Could not decode image (expected .tif or .png)") # send http error if image cannot be decoded
-    pipeline.pipeline_production(image)
-    out_img_base64 = _file_to_b64("prod_output/output_masked.png") # convert image binary array into base64 for json response
-    img_props = _file_to_b64("prod_output/img_properties.txt") # converts file property csv into base64 for json response
-    im_pm_df = _file_to_b64("prod_output/im_pm_df.png") # converts delta ferrite probability mask png into base64 for json response
+    img_props, out_img_base64, im_pm_df = pipeline.pipeline_production(image)
     resp_json = {
         "Image_Properties": img_props, # base 64, decode as a txt
         "Processed_Image": out_img_base64, # base 64, decode as a png
         "d-Ferrite_Mask": im_pm_df # base 64, decode as a png
     }
-    return JSONResponse(content=resp_json)#send json response containing 2 images and properties to web source
+    return JSONResponse(content=resp_json) # send json response containing 2 images and properties to web source
 
 
 """Initialise Helper Functions"""
