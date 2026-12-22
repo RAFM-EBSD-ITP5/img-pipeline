@@ -82,9 +82,9 @@ class dFerritePipeline:
             f.write(f'Delta Ferrite Percentage,{df_perc}')
         return 
 
-    def _bin_close(self, mask):
-        kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, (7, 7))
-        closed_mask = cv.morphologyEx(mask.astype(np.uint8), cv.MORPH_CLOSE, kernel)
+    def _bin_close(self, mask, radius, its):
+        kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, (radius, radius))
+        closed_mask = cv.morphologyEx(mask.astype(np.uint8), cv.MORPH_CLOSE, kernel, iterations=its)
         return closed_mask
 
     def _bin_open(self, mask):
@@ -106,10 +106,13 @@ class dFerritePipeline:
         pm_df = self._bakelite_postprocess(pmap_dferrite, pmap_bakelite, image)
         pm_df_gau = cv.GaussianBlur(pm_df, (0,0), 0.5)
         pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
-        pm_df_closed = self._bin_close(pm_df_conservative)
+        pm_df_closed = self._bin_close(pm_df_conservative, 7, 1)
         pm_df_closed = pm_df_closed.astype(bool)
         mask_filled = remove_small_holes(pm_df_closed, max_size=1500)
         pm_df_opened = self._bin_open(mask_filled)
+        pm_df_closed2 = self._bin_close(pm_df_opened, 15, 3)
+        mask_filled2 = remove_small_holes(pm_df_closed2, max_size=3000)
+        pm_df_opened = self._bin_open(mask_filled2)
         self._create_masked_image(image, pm_df_opened)
         return
 
@@ -124,6 +127,9 @@ class dFerritePipeline:
         pm_df_closed = pm_df_closed.astype(bool)
         mask_filled = remove_small_holes(pm_df_closed, max_size=1500)
         pm_df_opened = self._bin_open(mask_filled)
+        pm_df_closed2 = self._bin_close(pm_df_opened, 15, 3)
+        mask_filled2 = remove_small_holes(pm_df_closed2, max_size=3000)
+        pm_df_opened = self._bin_open(mask_filled2)
         img_properties_b64, output_masked_b64 = self._create_masked_image_b64(image, pm_df_opened)       
         return img_properties_b64, output_masked_b64 
 
@@ -221,7 +227,7 @@ class dFerritePipeline:
         cv.imwrite(out_path, img_8b)
         return img_8b
 
-    def pipeline_breakdown(self, img_path):
+    def _pipeline_breakdown(self, img_path):
         """Runs the pipeline and saves an image at every stage for report figures."""
         output_dir = "outputs/stages"
         img_base = os.path.basename(img_path)
@@ -248,16 +254,21 @@ class dFerritePipeline:
         self._export_stage(pm_df_gau, "08_pmap_gauss", output_dir)
         pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
         self._export_stage(pm_df_conservative, "09_hysteresis", output_dir)
-        pm_df_closed = self._bin_close(pm_df_conservative).astype(bool)
+        pm_df_closed = self._bin_close(pm_df_conservative, 7, 1).astype(bool)
         self._export_stage(pm_df_closed, "10_bin_close", output_dir)
         mask_filled = remove_small_holes(pm_df_closed, max_size=1500)
         self._export_stage(mask_filled, "11_fill_holes", output_dir)
-        pm_df_opened = self._bin_open(mask_filled)
+        pm_df_opened = self._bin_open(mask_filled).astype(bool)        
         self._export_stage(pm_df_opened, "12_bin_open", output_dir)
+        pm_df_closed2 = self._bin_close(pm_df_opened, 15, 1).astype(bool)
+        mask_filled2 = remove_small_holes(pm_df_closed2, max_size=10000)
+        self._export_stage(pm_df_opened, "13_fill_holes_2", output_dir)
+        pm_df_opened = self._bin_open(mask_filled2).astype(bool)
+        self._export_stage(pm_df_opened, "14_bin_open_2", output_dir)
         """final export"""
         base = cv.cvtColor(image, cv.COLOR_GRAY2BGR)
         rgb = base.copy()
         rgb[pm_df_opened.astype(bool)] = (0, 0, 255)
         blend = cv.addWeighted(rgb, 0.4, base, 0.6, 0)
-        self._export_stage(blend, "13_final_overlay", output_dir)
+        self._export_stage(blend, "14_final_overlay", output_dir)
         return
