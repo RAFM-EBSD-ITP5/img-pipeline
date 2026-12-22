@@ -182,7 +182,7 @@ class dFerritePipeline:
         """
         img_postprepr=self._pre_processing(inp_img_arr)
         pm_df, pm_b, pm_m = self._classification(img_postprepr)
-        img_properties_b64, output_masked_b64 = self._post_processing_b64(pm_df, pm_b, pm_m, inp_img_arr)
+        img_properties_b64, output_masked_b64 = self._post_processing_b64(pm_df, inp_img_arr)
         pm_df_b64 = self._save_pmap_b64(pm_df)
         return img_properties_b64, output_masked_b64, pm_df_b64
 
