@@ -40,8 +40,9 @@ class dFerritePipeline:
         """applies rolling ball background subtraction"""
         img = image.astype(np.float32) # set img to 32 bit float for better resolution
         small = cv.resize(img, None, fx=0.25, fy=0.25, interpolation=cv.INTER_AREA)
-        bg_small = 255 - rolling_ball(255 - small, radius=50)
-        bg = cv.resize(bg_small, (img.shape[1], img.shape[0]), interpolation=cv.INTER_AREA)
+        bg_small = 255 - rolling_ball(255 - small, radius=100)
+        bg_small = cv.GaussianBlur(bg_small, (0, 0), 10)
+        bg = cv.resize(bg_small, (img.shape[1], img.shape[0]), interpolation=cv.INTER_CUBIC)
         output = img - bg
         output = output + np.median(bg)
         return np.clip(output, 0, 255).astype(np.uint8) # clip the output to 8 bit ranges (0 to 255) and then convert to 8 bit tiff
@@ -78,8 +79,8 @@ class dFerritePipeline:
         """calculates the % of delta-ferrite in the overall image"""
         """concatenates image characteristics into text file"""
         df_perc = np.mean(mask)*100
-        with open(f'prod_output/img_properties.txt', 'w') as f:
-            f.write(f'Delta Ferrite Percentage,{df_perc}')
+        with open(f'prod_output/img_properties.txt', 'a') as f:
+            f.write(f'{self.filename},Delta Ferrite Percentage,{df_perc}\n')
         return 
 
     def _bin_close(self, mask, radius, its):
@@ -99,13 +100,13 @@ class dFerritePipeline:
         pm_combined = pm_combined * not_b # removes very dark regions from overall mask
         return pm_combined
 
-    def _post_processing(self, pmap_dferrite, pmap_bakelite, pmap_martensite, image):
+    def _post_processing(self, pmap_dferrite, pmap_bakelite, pmap_martensite, raw_image):
         """process probability maps to conservatively identify delta ferrite"""
         """apply binary processes on pmap_dferrite to fully identify grains"""
         """produce binary masks for each, original png + mask overlay"""
-        pm_df = self._bakelite_postprocess(pmap_dferrite, pmap_bakelite, image)
+        pm_df = self._bakelite_postprocess(pmap_dferrite, pmap_bakelite, raw_image)
         pm_df_gau = cv.GaussianBlur(pm_df, (0,0), 0.5)
-        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
+        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.55, high=0.9)
         pm_df_closed = self._bin_close(pm_df_conservative, 7, 1)
         pm_df_closed = pm_df_closed.astype(bool)
         mask_filled = remove_small_holes(pm_df_closed, max_size=1500)
@@ -114,16 +115,16 @@ class dFerritePipeline:
         pm_df_closed2 = pm_df_closed2.astype(bool)
         mask_filled2 = remove_small_holes(pm_df_closed2, max_size=3000)
         pm_df_opened = self._bin_open(mask_filled2)
-        self._create_masked_image(image, pm_df_opened)
+        self._create_masked_image(raw_image, pm_df_opened)
         return
 
-    def _post_processing_b64(self, pmap_dferrite, pmap_bakelite, pmap_martensite, image):
+    def _post_processing_b64(self, pmap_dferrite, pmap_bakelite, pmap_martensite, raw_image):
         """process probability maps to conservatively identify delta ferrite"""
         """apply binary processes on pmap_dferrite to fully identify grains"""
         """produce binary masks for each, original png + mask overlay"""
-        pm_df = self._bakelite_postprocess(pmap_dferrite, pmap_bakelite, image)
+        pm_df = self._bakelite_postprocess(pmap_dferrite, pmap_bakelite, raw_image)
         pm_df_gau = cv.GaussianBlur(pm_df, (0,0), 0.5)
-        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
+        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.55, high=0.9)
         pm_df_closed = self._bin_close(pm_df_conservative, 7, 1)
         pm_df_closed = pm_df_closed.astype(bool)
         mask_filled = remove_small_holes(pm_df_closed, max_size=1500)
@@ -132,7 +133,7 @@ class dFerritePipeline:
         pm_df_closed2 = pm_df_closed2.astype(bool)
         mask_filled2 = remove_small_holes(pm_df_closed2, max_size=3000)
         pm_df_opened = self._bin_open(mask_filled2)
-        img_properties_b64, output_masked_b64 = self._create_masked_image_b64(image, pm_df_opened)       
+        img_properties_b64, output_masked_b64 = self._create_masked_image_b64(raw_image, pm_df_opened)       
         return img_properties_b64, output_masked_b64 
 
     def _save_pmap(self, filename, pmap):
@@ -157,8 +158,9 @@ class dFerritePipeline:
         rgb = base.copy()
         rgb[mask] = (0, 0, 255)
         blend = cv.addWeighted(rgb, 0.4, base, 0.6, 0)
-        # cv.imwrite(f'outputs/overlay_{self.img_name}.png', blend) testing output
-        cv.imwrite(f'prod_output/output_masked.png', blend) # production output
+        success = cv.imwrite(f'C:/Users/William/Desktop/Processed/{self.img_name}_overlay.png', blend) # production output
+        if not success:
+            raise IOError("Could not save image to directory.")
         return
 
     def _create_masked_image_b64(self, image, mask):
@@ -178,6 +180,8 @@ class dFerritePipeline:
         """testing pipeline up to _classification step"""
         img_base = os.path.basename(img_path)
         self.img_name = os.path.splitext(img_base)[0]
+        self.filename = self.img_name
+        print(self.img_name)
         image = self._image_path_to_np_arr(img_path)
         print("Starting Pre-Processing")
         img_postprepr = self._pre_processing(image)
@@ -203,12 +207,25 @@ class dFerritePipeline:
         pm_df_b64 = self._save_pmap_b64(pm_df)
         return img_properties_b64, output_masked_b64, pm_df_b64
 
-    def pipeline_production_pretest(self, img_path):
-        """testing pipeline_production's output for implementation in test.py script (prior to b64 implementation)"""
-        inp_img_arr = self._image_path_to_np_arr(img_path)
-        self.pipeline_production(inp_img_arr)
-        return
+    def _pipeline_production_nob64(self, inp_img_arr, img_path):
+        """
+        converted production pipeline without base64 output
+        """
+        img_base = os.path.basename(img_path)
+        self.img_name = os.path.splitext(img_base)[0]
+        print(self.img_name)
+        img_postprepr=self._pre_processing(inp_img_arr)
+        pm_df, pm_b, pm_m = self._classification(img_postprepr)
+        self._post_processing(pm_df, pm_b, pm_m, inp_img_arr)
+        self._save_pmap(f'C:/Users/William/Desktop/Processed/{self.img_name}_df_map.png',pm_df,)        
 
+    def pipeline_production_pretest(self, img_path):
+        """testing pipeline_production's output for implementation in test.py script (non base64 implementation)"""
+        self.filename = os.path.split(img_path)[1]
+        inp_img_arr = self._image_path_to_np_arr(img_path)
+        self._pipeline_production_nob64(inp_img_arr, img_path)
+        return
+    
     # debugging / image generation for report section:
 
     def _export_stage(self, image, stage_name, output_dir):
@@ -254,7 +271,7 @@ class dFerritePipeline:
         self._export_stage(pm_combined, "07_combined_no_pores", output_dir)
         pm_df_gau = cv.GaussianBlur(pm_combined.astype(np.float32), (0, 0), 0.5)
         self._export_stage(pm_df_gau, "08_pmap_gauss", output_dir)
-        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.3, high=0.7)
+        pm_df_conservative = apply_hysteresis_threshold(pm_df_gau, low=0.55, high=0.9) # adjusted hysteresis threshold
         self._export_stage(pm_df_conservative, "09_hysteresis", output_dir)
         pm_df_closed = self._bin_close(pm_df_conservative, 7, 1).astype(bool)
         self._export_stage(pm_df_closed, "10_bin_close", output_dir)
@@ -262,15 +279,24 @@ class dFerritePipeline:
         self._export_stage(mask_filled, "11_fill_holes", output_dir)
         pm_df_opened = self._bin_open(mask_filled).astype(bool)        
         self._export_stage(pm_df_opened, "12_bin_open", output_dir)
-        pm_df_closed2 = self._bin_close(pm_df_opened, 15, 1).astype(bool)
-        mask_filled2 = remove_small_holes(pm_df_closed2, max_size=10000)
+        pm_df_closed2 = self._bin_close(pm_df_opened, 10, 1).astype(bool)
+        mask_filled2 = remove_small_holes(pm_df_closed2, max_size=1000)
         self._export_stage(mask_filled2, "13_fill_holes_2", output_dir)
         pm_df_opened2 = self._bin_open(mask_filled2).astype(bool)
         self._export_stage(pm_df_opened2, "14_bin_open_2", output_dir)
         """final export"""
         base = cv.cvtColor(image, cv.COLOR_GRAY2BGR)
         rgb = base.copy()
-        rgb[pm_df_opened.astype(bool)] = (0, 0, 255)
+        rgb[pm_df_opened2.astype(bool)] = (0, 0, 255)
         blend = cv.addWeighted(rgb, 0.4, base, 0.6, 0)
         self._export_stage(blend, "14_final_overlay", output_dir)
+        return
+
+    def _preprocessing_output(self, img_path):
+        """preprocessing output for reclassification"""
+        img_base = os.path.basename(img_path)
+        img_name = os.path.splitext(img_base)[0]
+        image = self._image_path_to_np_arr(img_path)
+        img_postprepr = self._pre_processing(image)
+        cv.imwrite(f'Preclassified Exp/preclassification_{img_name}.png', img_postprepr)
         return

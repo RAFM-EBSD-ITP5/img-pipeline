@@ -1,3 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 *.classifier filter=lfs diff=lfs merge=lfs -text
+dferrite_3_1.classifer filter=lfs diff=lfs merge=lfs -text
+dferrite_5.classifier filter=lfs diff=lfs merge=lfs -text
+dferrite_6.classifier filter=lfs diff=lfs merge=lfs -text
+dferrite_8.classifier filter=lfs diff=lfs merge=lfs -text
+dferrite_7.classifier filter=lfs diff=lfs merge=lfs -text
