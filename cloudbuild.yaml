@@ -4,8 +4,8 @@ steps:
     args:
       - storage
       - cp
-      - gs://rafm-ebsd-classifier/draft.classifier
-      - draft.classifier
+      - gs://rafm-ebsd-classifier/dferrite_8.classifier
+      - dferrite_8.classifier
   - name: gcr.io/cloud-builders/docker
     args:
       - build
