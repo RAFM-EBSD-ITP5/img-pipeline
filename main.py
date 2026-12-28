@@ -27,7 +27,7 @@ app.add_middleware(
     allow_headers=["*"]
 ) #initialise CORS middleware to allow HTTP requests from internet from all domains
 
-pipeline = dFerritePipeline("draft.classifier") # initialise pipeline once FastAPI boots to give java instance time to boot up
+pipeline = dFerritePipeline("dferrite_8.classifier") # initialise pipeline once FastAPI boots to give java instance time to boot up
 
 @app.post("/img_inbox")
 #assumes a .tif image input
